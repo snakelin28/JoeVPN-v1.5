@@ -141,6 +141,42 @@ $(users_json_anytls)
     if unlock_enabled; then
         unlock_dns=",
       { \"type\": \"udp\", \"tag\": \"unlock\", \"server\": \"${UNLOCK_IP}\", \"server_port\": ${UNLOCK_PORT} }"
+    fi
+
+    # v1.5.1 共享安全：放在最前面，所有用户（含机主）都生效。
+    # BT 要先嗅探才认得出来；sniff 不是最终动作，嗅探完继续往下匹配。
+    if [[ "${BLOCK_BT:-1}" == "1" ]]; then
+        rules+=('      { "action": "sniff" }')
+        rules+=('      { "protocol": [ "bittorrent" ], "action": "reject" }')
+    fi
+    if [[ "${BLOCK_SMTP:-1}" == "1" ]]; then
+        rules+=('      { "port": [ 25 ], "action": "reject" }')
+    fi
+
+    # v1.5.3 落地机：指定域名转给另一台 VPS。要认域名，所以先嗅探（上面 BLOCK_BT 已嗅探就不重复）。
+    # 放在下面的 resolve 前面：域名原样交给落地机，由落地机就近解析（CDN 才会分到香港节点）。
+    # 这些域名是机主定的固定清单，用户没法让它们指向本机，所以跳过本机的内网检查是安全的。
+    local sniffed=0
+    [[ "${BLOCK_BT:-1}" == "1" ]] && sniffed=1
+
+    # v1.5.4 每人 AI 出口：AI 域名按用户名送到各自固定的出口（出口挂了 / IP 变了就拒绝，不回退）。
+    # 和落地机一样要认域名、排在 resolve 前面；排在落地机前面，两边域名重了以 AI 出口为准。
+    load_ai
+    if ai_has_exits; then
+        (( sniffed )) || { rules+=('      { "action": "sniff" }'); sniffed=1; }
+        rules+=("$(ai_json_rules)")
+    fi
+
+    load_landing
+    if landing_active; then
+        (( sniffed )) || { rules+=('      { "action": "sniff" }'); sniffed=1; }
+        rules+=("$(landing_json_rules)")
+    fi
+
+    # 解析：解锁域名问解锁 DNS；BLOCK_PRIVATE 开着时，其余域名也先在这里解析，
+    # 这样下面的内网规则能按「解析出来的 IP」判断（防止用指向 127.0.0.1 的域名绕过）。
+    # 两条 resolve 互斥（invert），每个域名只解析一次，解锁结果不会被覆盖。
+    if unlock_enabled; then
         rules+=("      {
         \"domain_suffix\": [ ${UNLOCK_DOMAINS_JSON} ],
         \"action\": \"resolve\",
@@ -148,14 +184,45 @@ $(users_json_anytls)
         \"strategy\": \"ipv4_only\"
       }")
     fi
+    if [[ "${BLOCK_PRIVATE:-1}" == "1" ]]; then
+        if unlock_enabled; then
+            rules+=("      {
+        \"domain_suffix\": [ ${UNLOCK_DOMAINS_JSON} ],
+        \"invert\": true,
+        \"action\": \"resolve\",
+        \"strategy\": \"ipv4_only\"
+      }")
+        else
+            rules+=('      { "action": "resolve", "strategy": "ipv4_only" }')
+        fi
+        # 本机回环、内网、运营商级 NAT、链路本地、组播/保留地址，一律拒绝
+        rules+=('      { "domain_suffix": [ "localhost" ], "action": "reject" }')
+        rules+=('      {
+        "ip_cidr": [
+          "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
+          "172.16.0.0/12", "192.168.0.0/16", "224.0.0.0/3",
+          "::/128", "::1/128", "fc00::/7", "fe80::/10", "ff00::/8"
+        ],
+        "action": "reject"
+      }')
+    fi
+
     # v1.5：按登录用户名送到各自的出站（打流量标记 / 指定出口 IP）。
-    # 必须排在解锁规则后面：resolve 不是最终动作，解析完会继续往下匹配到这里。
+    # 必须排在上面那些规则后面：resolve/sniff 不是最终动作，做完会继续往下匹配到这里。
+    # v1.5.4b：WebRTC / UDP 跟 AI 出口（在 resolve 和内网拒绝之后、按用户分出站之前）
+    local ai_udp; ai_udp="$(ai_json_udp_rules)"
+    [[ -n "${ai_udp}" ]] && rules+=("${ai_udp}")
     user_rules="$(users_json_route_rules)"
     [[ -n "${user_rules}" ]] && rules+=("${user_rules}")
     if (( ${#rules[@]} > 0 )); then
+        local joined="" r
+        for r in "${rules[@]}"; do
+            [[ -n "${joined}" ]] && joined+=$',\n'
+            joined+="${r}"
+        done
         route_rules="
     \"rules\": [
-$(IFS=$'\n'; printf '%s' "${rules[*]}" | sed -e '/^      }$/{$!s/$/,/}')
+${joined}
     ],"
     fi
 
@@ -209,10 +276,10 @@ $(users_json_vless)
           "short_id": [ "${REALITY_SHORT_ID}" ]
         }
       }
-    }${anytls_in}${test_in}
+    }${anytls_in}${test_in}$(ai_json_inbounds)
   ],
   "outbounds": [
-    { "type": "direct", "tag": "direct" }$(users_json_outbounds)
+    { "type": "direct", "tag": "direct" }$(users_json_outbounds)$(ai_json_outbounds)$(landing_json_outbounds)
   ],
   "route": {${route_rules}
     "default_domain_resolver": "google"

@@ -29,12 +29,14 @@ _publish_files() {
         [[ -n "${U_TOKEN[$i]}" ]] || continue
         dir="${SUB_ROOT}/${U_TOKEN[$i]}"
         src="${PROJECT_DIR}/clients/${U_NAME[$i]}"
+        printf '%s\n%s\n' "$(sub_url_of "${i}")" "$(sub_url_b64_of "${i}")" > "${src}/subscribe.txt"
+        # v1.5.2：停用的用户不发布（链接返回 404），重新启用后同一条链接恢复
+        user_active "${i}" || continue
         mkdir -p "${dir}"
         : > "${dir}/index.html"
         # YAML（带分流规则，主用）+ base64 的 sub.txt（小飞机对 YAML 解析不全时的备用）
         cp -f "${src}/${CLIENT_NAME}.yaml" "${dir}/${CLIENT_NAME}.yaml"
         cp -f "${src}/sub.txt"             "${dir}/sub.txt"
-        printf '%s\n%s\n' "$(sub_url_of "${i}")" "$(sub_url_b64_of "${i}")" > "${src}/subscribe.txt"
     done
     find "${SUB_ROOT}" -type d -exec chmod 755 {} +
     find "${SUB_ROOT}" -type f -exec chmod 644 {} +
@@ -43,7 +45,18 @@ _publish_files() {
 sub_url_of()     { echo "http://${PUBLIC_IP}:${SUB_PORT}/${U_TOKEN[$1]}/${CLIENT_NAME}.yaml"; }
 sub_url_b64_of() { echo "http://${PUBLIC_IP}:${SUB_PORT}/${U_TOKEN[$1]}/sub.txt"; }
 
+# _install_sub_service [keep]
+#   不带参数（install.sh）：写服务文件、设开机自启并（重新）启动
+#   keep（user.sh 改用户时）：v1.5.2 起不动开关——关着的保持关着、开着的保持开着。
+#     以前每次加/删人都会把订阅服务重新打开（还设成开机自启），现在不会了。
+#     文件是现读的，开着的服务不用重启就能拿到新订阅。
 _install_sub_service() {
+    local mode="${1:-}" was_active=0
+    systemctl is-active --quiet joevpn-sub 2>/dev/null && was_active=1
+    if [[ "${mode}" == "keep" && -f "${SUB_SERVICE}" ]]; then
+        (( was_active )) && SUB_STATE_MSG="订阅服务开着（导入完记得关）" || SUB_STATE_MSG="订阅服务关着（朋友要导入时再开）"
+        return 0
+    fi
     # 用 python3 内置 http.server 挂 SUB_ROOT。绑 0.0.0.0:SUB_PORT。
     cat > "${SUB_SERVICE}" <<EOF
 [Unit]
@@ -71,14 +84,23 @@ EOF
     sleep 1
 }
 
-# 主入口：由 install.sh 调用
+# 主入口：install.sh 调用（不带参数）；user.sh 改用户时调用 setup_subscription keep
 setup_subscription() {
     [[ "${ENABLE_SUB_SERVER:-1}" == "1" ]] || return 0
-    log_info "配置自托管订阅服务 (端口 ${SUB_PORT})…"
+    local mode="${1:-}"
+    SUB_STATE_MSG=""
 
     _ensure_sub_token
     sync_owner_creds          # 首次安装时机主的订阅路径刚生成，同步进用户列表
     _publish_files
+    if [[ "${mode}" == "keep" && -f "${SUB_SERVICE}" ]]; then
+        _install_sub_service keep
+        SUB_URL="$(sub_url_of 0)"; SUB_URL_B64="$(sub_url_b64_of 0)"
+        cp -f "${PROJECT_DIR}/clients/${OWNER_NAME}/subscribe.txt" "${PROJECT_DIR}/clients/subscribe.txt"
+        log_ok "订阅文件已更新；${SUB_STATE_MSG}"
+        return 0
+    fi
+    log_info "配置自托管订阅服务 (端口 ${SUB_PORT})…"
     _install_sub_service
 
     SUB_URL="$(sub_url_of 0)"
