@@ -20,6 +20,8 @@ cp -a "${SB_CONFIG_DIR}/." "${TMP}/etc-sing-box/" 2>/dev/null || true
 cp -a "${CONF_FILE}"        "${TMP}/project/config.conf"
 cp -a "${PROJECT_DIR}/clients" "${TMP}/project/clients" 2>/dev/null || true
 cp -a "${PROJECT_DIR}/users.conf" "${TMP}/project/users.conf" 2>/dev/null || true      # v1.5 朋友的凭据
+cp -a "${PROJECT_DIR}/landing.conf" "${TMP}/project/landing.conf" 2>/dev/null || true  # v1.5.3 落地机
+cp -a "${PROJECT_DIR}/ai.conf" "${TMP}/project/ai.conf" 2>/dev/null || true            # v1.5.4 每人 AI 出口
 mkdir -p "${TMP}/var-lib-joevpn"
 cp -a /var/lib/joevpn/. "${TMP}/var-lib-joevpn/" 2>/dev/null || true                 # v1.5 流量统计历史
 

@@ -17,6 +17,8 @@ systemctl disable sing-box 2>/dev/null || true
 systemctl stop joevpn-sub 2>/dev/null || true
 systemctl disable joevpn-sub 2>/dev/null || true
 systemctl disable --now joevpn-traffic-collect.timer 2>/dev/null || true
+systemctl disable --now joevpn-expire.timer 2>/dev/null || true
+systemctl disable --now joevpn-aicheck.timer 2>/dev/null || true
 systemctl stop joevpn-traffic 2>/dev/null || true          # 停止时会顺手收一次流量
 systemctl disable joevpn-traffic 2>/dev/null || true
 nft delete table inet joevpn 2>/dev/null || true
@@ -29,6 +31,8 @@ rm -rf "${SB_CONFIG_DIR}" "${SB_DATA_DIR}"
 rm -rf /var/lib/joevpn-sub
 rm -f  /etc/systemd/system/joevpn-traffic.service
 rm -f  /etc/systemd/system/joevpn-traffic-collect.service /etc/systemd/system/joevpn-traffic-collect.timer
+rm -f  /etc/systemd/system/joevpn-expire.service /etc/systemd/system/joevpn-expire.timer
+rm -f  /etc/systemd/system/joevpn-aicheck.service /etc/systemd/system/joevpn-aicheck.timer
 rm -rf /etc/joevpn
 rm -f  /etc/sysctl.d/99-joevpn.conf
 rm -f  /etc/security/limits.d/99-joevpn.conf
@@ -36,4 +40,4 @@ systemctl daemon-reload
 sysctl --system >/dev/null 2>&1 || true
 
 log_warn "swap(/swapfile) 与 ufw 规则未自动删除，如需清理请手动处理。"
-log_ok "卸载完成。clients/、users.conf、backups 保留在项目目录；流量历史保留在 /var/lib/joevpn/（不要了可手动删）。"
+log_ok "卸载完成。clients/、users.conf、landing.conf、ai.conf、backups 保留在项目目录；流量历史保留在 /var/lib/joevpn/（不要了可手动删）。"

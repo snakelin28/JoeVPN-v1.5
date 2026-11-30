@@ -5,3 +5,7 @@ backups/
 *.tar.gz
 users.conf
 users.conf.*
+landing.conf
+landing.conf.*
+ai.conf
+ai.conf.*

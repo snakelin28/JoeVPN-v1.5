@@ -31,6 +31,16 @@ if [[ -f "${TMP}/project/users.conf" ]]; then                     # v1.5
     cp -a "${TMP}/project/users.conf" "${PROJECT_DIR}/users.conf"
     chmod 600 "${PROJECT_DIR}/users.conf"
 fi
+if [[ -f "${TMP}/project/landing.conf" ]]; then                   # v1.5.3 落地机
+    log_info "恢复 landing.conf（落地机设置）"
+    cp -a "${TMP}/project/landing.conf" "${PROJECT_DIR}/landing.conf"
+    chmod 600 "${PROJECT_DIR}/landing.conf"
+fi
+if [[ -f "${TMP}/project/ai.conf" ]]; then                        # v1.5.4 每人 AI 出口
+    log_info "恢复 ai.conf（每人 AI 出口和锁定的 IP）"
+    cp -a "${TMP}/project/ai.conf" "${PROJECT_DIR}/ai.conf"
+    chmod 600 "${PROJECT_DIR}/ai.conf"
+fi
 if [[ -d "${TMP}/var-lib-joevpn" ]]; then                         # v1.5 流量历史
     mkdir -p /var/lib/joevpn
     cp -a "${TMP}/var-lib-joevpn/." /var/lib/joevpn/

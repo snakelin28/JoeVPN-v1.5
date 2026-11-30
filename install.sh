@@ -23,7 +23,7 @@ fi
 # shellcheck source=config.conf
 source "${CONF_FILE}"
 
-for m in system optimize singbox reality hy2 anytls unlock firewall client subserver users traffic; do
+for m in system optimize singbox reality hy2 anytls unlock firewall client subserver users traffic expire landing aiexit; do
     # shellcheck disable=SC1090
     source "${PROJECT_DIR}/lib/${m}.sh"
 done
@@ -86,6 +86,12 @@ main() {
 
     # 10. 自托管订阅服务（生成链接 + 二维码）
     setup_subscription
+
+    # 10b. 到期自动停用的定时器（v1.5.2，每小时检查一次）
+    setup_expire_timer
+
+    # 10c. 每人 AI 出口：每 15 分钟测一次各出口 IP（v1.5.4；没设 AI 出口时定时器什么都不做）
+    setup_aicheck_timer
 
     # 11. 总结 + 提醒 + 订阅二维码
     print_summary
